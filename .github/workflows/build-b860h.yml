@@ -45,30 +45,27 @@ jobs:
           mv immortalwrt-imagebuilder-*-armsr-armv8* imagebuilder
 
       - name: Download OpenClash, Mihomo Core, and Argon Theme
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p imagebuilder/packages files/etc/openclash/core
 
-          # 1. OpenClash IPK
-          OC_URL=$(curl -fsSL https://api.github.com/repos/vernesong/OpenClash/releases/latest | jq -r '.assets[] | select(.name | endswith(".ipk")) | .browser_download_url' | head -n1)
-          echo "Downloading OpenClash: $OC_URL"
-          wget -q "$OC_URL" -P imagebuilder/packages/
+          # 1. OpenClash IPK (authenticated via gh CLI to avoid GitHub API 403 rate limit)
+          gh release download -R vernesong/OpenClash -p "*.ipk" -D imagebuilder/packages/ --clobber
+          ls -lh imagebuilder/packages/
 
           # 2. Mihomo (Clash Meta) linux-arm64 Core
-          MIHOMO_URL=$(curl -fsSL https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | jq -r '.assets[] | select(.name | test("^mihomo-linux-arm64-v.*\\.gz$")) | .browser_download_url' | head -n1)
-          if [ -z "$MIHOMO_URL" ] || [ "$MIHOMO_URL" = "null" ]; then
-            MIHOMO_URL=$(curl -fsSL https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | jq -r '.assets[] | select(.name | test("^mihomo-linux-arm64-compatible.*\\.gz$")) | .browser_download_url' | head -n1)
-          fi
-          echo "Downloading Mihomo Core: $MIHOMO_URL"
-          wget -q "$MIHOMO_URL" -O mihomo.gz
-          gzip -d -c mihomo.gz > files/etc/openclash/core/clash_meta
+          gh release download -R MetaCubeX/mihomo -p "mihomo-linux-arm64-v*.gz" -D /tmp/mihomo --clobber || \
+            gh release download -R MetaCubeX/mihomo -p "mihomo-linux-arm64-compatible*.gz" -D /tmp/mihomo --clobber
+          MIHOMO_GZ=$(ls /tmp/mihomo/mihomo-linux-arm64-*.gz | head -n1)
+          echo "Extracting Mihomo Core: $MIHOMO_GZ"
+          gzip -d -c "$MIHOMO_GZ" > files/etc/openclash/core/clash_meta
           chmod +x files/etc/openclash/core/clash_meta
-          rm -f mihomo.gz
+          rm -rf /tmp/mihomo
 
-          # 3. Argon Theme & Config IPKs (fallback if not in feeds)
-          ARGON_URL=$(curl -fsSL https://api.github.com/repos/jerrykuku/luci-theme-argon/releases/latest | jq -r '.assets[] | select(.name | endswith(".ipk")) | .browser_download_url' | head -n1)
-          [ -n "$ARGON_URL" ] && [ "$ARGON_URL" != "null" ] && wget -q "$ARGON_URL" -P imagebuilder/packages/ || true
-          ARGON_CFG_URL=$(curl -fsSL https://api.github.com/repos/jerrykuku/luci-app-argon-config/releases/latest | jq -r '.assets[] | select(.name | endswith(".ipk")) | .browser_download_url' | head -n1)
-          [ -n "$ARGON_CFG_URL" ] && [ "$ARGON_CFG_URL" != "null" ] && wget -q "$ARGON_CFG_URL" -P imagebuilder/packages/ || true
+          # 3. Argon Theme & Config IPKs (fallback if not already in ImmortalWrt feeds)
+          gh release download -R jerrykuku/luci-theme-argon -p "*.ipk" -D imagebuilder/packages/ --clobber || true
+          gh release download -R jerrykuku/luci-app-argon-config -p "*.ipk" -D imagebuilder/packages/ --clobber || true
 
       - name: Prepare overlay permissions
         run: |
