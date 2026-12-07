@@ -101,8 +101,16 @@ jobs:
       - name: Collect packaged firmware files
         run: |
           mkdir -p firmware-out
-          find . -maxdepth 4 -type f \( -name "*s905x*.img*" -o -name "*openwrt*.img*" -o -name "*immortalwrt*.img*" \) -not -path "./imagebuilder/*" -exec cp -v {} firmware-out/ \;
+          echo "PACKAGED_OUTPUTPATH=${PACKAGED_OUTPUTPATH:-<unset>}"
+          if [ -n "${PACKAGED_OUTPUTPATH:-}" ] && [ -d "${PACKAGED_OUTPUTPATH}" ]; then
+            ls -la "${PACKAGED_OUTPUTPATH}"
+            cp -v "${PACKAGED_OUTPUTPATH}"/* firmware-out/ || true
+          fi
+          if [ -z "$(ls -A firmware-out)" ]; then
+            find /home/runner/work /opt /tmp -type f \( -name "*s905x*.img*" -o -name "*amlogic*.img*" \) 2>/dev/null -exec cp -v {} firmware-out/ \;
+          fi
           ls -lh firmware-out/
+          test -n "$(ls -A firmware-out)" || { echo "ERROR: No packaged .img* firmware found!"; exit 1; }
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
