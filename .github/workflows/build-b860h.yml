@@ -51,7 +51,7 @@ jobs:
           mkdir -p imagebuilder/packages files/etc/openclash/core
 
           # 1. OpenClash IPK (authenticated via gh CLI to avoid GitHub API 403 rate limit)
-          gh release download -R vernesong/OpenClash -p "*.ipk" -D imagebuilder/packages/ --clobber
+          gh release download -R vernesong/OpenClash -p "luci-app-openclash*.ipk" -D imagebuilder/packages/ --clobber
           ls -lh imagebuilder/packages/
 
           # 2. Mihomo (Clash Meta) linux-arm64 Core
@@ -62,10 +62,6 @@ jobs:
           gzip -d -c "$MIHOMO_GZ" > files/etc/openclash/core/clash_meta
           chmod +x files/etc/openclash/core/clash_meta
           rm -rf /tmp/mihomo
-
-          # 3. Argon Theme & Config IPKs (fallback if not already in ImmortalWrt feeds)
-          gh release download -R jerrykuku/luci-theme-argon -p "*.ipk" -D imagebuilder/packages/ --clobber || true
-          gh release download -R jerrykuku/luci-app-argon-config -p "*.ipk" -D imagebuilder/packages/ --clobber || true
 
       - name: Prepare overlay permissions
         run: |
@@ -81,9 +77,10 @@ jobs:
           make image PROFILE="generic" \
             FILES="${{ github.workspace }}/files" \
             PACKAGES="-dnsmasq dnsmasq-full luci luci-ssl luci-base luci-compat luci-theme-argon luci-app-argon-config \
-              luci-app-openclash adguardhome luci-app-adguardhome \
-              nano curl wget-ssl ca-certificates unzip htop usbutils ip-full ethtool \
-              kmod-tun iptables-nft ipset \
+              luci-app-openclash adguardhome \
+              bash ruby ruby-yaml kmod-inet-diag kmod-nft-tproxy \
+              nano curl wget-ssl ca-bundle ca-certificates unzip htop usbutils ip-full ethtool \
+              kmod-tun ipset \
               kmod-usb-net kmod-usb-net-asix kmod-usb-net-asix-ax88179 kmod-usb-net-rtl8152 kmod-usb-net-cdc-ether \
               kmod-usb-net-rndis kmod-usb-net-cdc-ncm kmod-usb-net-qmi-wwan kmod-usb-wwan kmod-usb-serial-option \
               usb-modeswitch uqmi umbim luci-proto-qmi luci-proto-ncm"
