@@ -76,13 +76,13 @@ jobs:
           cd imagebuilder
           make image PROFILE="generic" \
             FILES="${{ github.workspace }}/files" \
-            PACKAGES="-dnsmasq dnsmasq-full luci luci-ssl luci-base luci-compat luci-theme-argon luci-app-argon-config \
+            PACKAGES="-dnsmasq dnsmasq-full -libustream-mbedtls luci luci-ssl-openssl luci-base luci-compat luci-theme-argon luci-app-argon-config \
               luci-app-openclash adguardhome \
               bash ruby ruby-yaml kmod-inet-diag kmod-nft-tproxy \
               nano curl wget-ssl ca-bundle ca-certificates unzip htop usbutils ip-full ethtool \
               kmod-tun ipset \
               kmod-usb-net kmod-usb-net-asix kmod-usb-net-asix-ax88179 kmod-usb-net-rtl8152 kmod-usb-net-cdc-ether \
-              kmod-usb-net-rndis kmod-usb-net-cdc-ncm kmod-usb-net-qmi-wwan kmod-usb-wwan kmod-usb-serial-option \
+              kmod-usb-net-rndis kmod-usb-net-cdc-ncm kmod-usb-net-qmi-wwan kmod-usb-serial-wwan kmod-usb-serial-option \
               usb-modeswitch uqmi umbim luci-proto-qmi luci-proto-ncm"
 
       - name: Package Amlogic S905X (B860H V1) image
