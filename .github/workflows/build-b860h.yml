@@ -1,0 +1,111 @@
+name: Build ImmortalWrt 24.10 for ZTE B860H V1
+
+on:
+  workflow_dispatch:
+    inputs:
+      immortalwrt_version:
+        description: "ImmortalWrt 24.10 release version"
+        required: true
+        default: "24.10.0"
+      openwrt_kernel:
+        description: "Amlogic kernel version"
+        required: true
+        default: "6.1.y"
+      rootfs_size:
+        description: "Rootfs size in MB"
+        required: true
+        default: "1024"
+
+jobs:
+  build_b860h:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential file libncurses-dev zlib1g-dev gawk git gettext libssl-dev xsltproc rsync wget unzip python3 zstd jq curl
+
+      - name: Download ImmortalWrt 24.10 ImageBuilder (armsr/armv8)
+        run: |
+          VER="${{ inputs.immortalwrt_version }}"
+          URL="https://downloads.immortalwrt.org/releases/${VER}/targets/armsr/armv8/immortalwrt-imagebuilder-${VER}-armsr-armv8.Linux-x86_64.tar.zst"
+          wget -q --show-progress "$URL" -O imagebuilder.tar.zst
+          tar -I zstd -xf imagebuilder.tar.zst
+          mv immortalwrt-imagebuilder-*-armsr-armv8* imagebuilder
+
+      - name: Download OpenClash, Mihomo Core, and Argon Theme
+        run: |
+          mkdir -p imagebuilder/packages files/etc/openclash/core
+
+          # 1. OpenClash IPK
+          OC_URL=$(curl -fsSL https://api.github.com/repos/vernesong/OpenClash/releases/latest | jq -r '.assets[] | select(.name | endswith(".ipk")) | .browser_download_url' | head -n1)
+          echo "Downloading OpenClash: $OC_URL"
+          wget -q "$OC_URL" -P imagebuilder/packages/
+
+          # 2. Mihomo (Clash Meta) linux-arm64 Core
+          MIHOMO_URL=$(curl -fsSL https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | jq -r '.assets[] | select(.name | test("^mihomo-linux-arm64-v.*\\.gz$")) | .browser_download_url' | head -n1)
+          if [ -z "$MIHOMO_URL" ] || [ "$MIHOMO_URL" = "null" ]; then
+            MIHOMO_URL=$(curl -fsSL https://api.github.com/repos/MetaCubeX/mihomo/releases/latest | jq -r '.assets[] | select(.name | test("^mihomo-linux-arm64-compatible.*\\.gz$")) | .browser_download_url' | head -n1)
+          fi
+          echo "Downloading Mihomo Core: $MIHOMO_URL"
+          wget -q "$MIHOMO_URL" -O mihomo.gz
+          gzip -d -c mihomo.gz > files/etc/openclash/core/clash_meta
+          chmod +x files/etc/openclash/core/clash_meta
+          rm -f mihomo.gz
+
+          # 3. Argon Theme & Config IPKs (fallback if not in feeds)
+          ARGON_URL=$(curl -fsSL https://api.github.com/repos/jerrykuku/luci-theme-argon/releases/latest | jq -r '.assets[] | select(.name | endswith(".ipk")) | .browser_download_url' | head -n1)
+          [ -n "$ARGON_URL" ] && [ "$ARGON_URL" != "null" ] && wget -q "$ARGON_URL" -P imagebuilder/packages/ || true
+          ARGON_CFG_URL=$(curl -fsSL https://api.github.com/repos/jerrykuku/luci-app-argon-config/releases/latest | jq -r '.assets[] | select(.name | endswith(".ipk")) | .browser_download_url' | head -n1)
+          [ -n "$ARGON_CFG_URL" ] && [ "$ARGON_CFG_URL" != "null" ] && wget -q "$ARGON_CFG_URL" -P imagebuilder/packages/ || true
+
+      - name: Prepare overlay permissions
+        run: |
+          chmod +x files/usr/bin/mactodong
+          chmod +x files/etc/init.d/mactodong
+          chmod +x files/etc/hotplug.d/net/20-usb-port-map
+          chmod +x files/etc/hotplug.d/net/30-modem-autodetect
+          chmod +x files/etc/uci-defaults/99-custom-b860h
+
+      - name: Build ImmortalWrt rootfs with ImageBuilder
+        run: |
+          cd imagebuilder
+          make image PROFILE="generic" \
+            FILES="${{ github.workspace }}/files" \
+            PACKAGES="-dnsmasq dnsmasq-full luci luci-ssl luci-base luci-compat luci-theme-argon luci-app-argon-config \
+              luci-app-openclash adguardhome luci-app-adguardhome \
+              nano curl wget-ssl ca-certificates unzip htop usbutils ip-full ethtool \
+              kmod-tun iptables-nft ipset \
+              kmod-usb-net kmod-usb-net-asix kmod-usb-net-asix-ax88179 kmod-usb-net-rtl8152 kmod-usb-net-cdc-ether \
+              kmod-usb-net-rndis kmod-usb-net-cdc-ncm kmod-usb-net-qmi-wwan kmod-usb-wwan kmod-usb-serial-option \
+              usb-modeswitch uqmi umbim luci-proto-qmi luci-proto-ncm"
+
+      - name: Package Amlogic S905X (B860H V1) image
+        uses: ophub/amlogic-s9xxx-openwrt@main
+        with:
+          openwrt_path: "imagebuilder/bin/targets/armsr/armv8/*-armsr-armv8-generic-rootfs.tar.gz"
+          openwrt_board: "s905x"
+          openwrt_kernel: "${{ inputs.openwrt_kernel }}"
+          openwrt_size: "${{ inputs.rootfs_size }}"
+          openwrt_ip: "192.168.1.1"
+          auto_kernel: true
+          kernel_repo: "ophub/kernel"
+          gh_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ImmortalWrt-24.10-B860H-V1
+          path: openwrt/out/*
+          retention-days: 14

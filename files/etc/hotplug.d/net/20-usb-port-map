@@ -1,0 +1,43 @@
+#!/bin/sh
+# Persistent USB-to-LAN port mapping for ZTE B860H (Amlogic S905X)
+# USB Port 1 -> eth1 (WAN / Input)
+# USB Port 2 -> eth2 (LAN / Output, bridged into br-lan)
+
+[ "$ACTION" = "add" ] || exit 0
+[ -n "$INTERFACE" ] || exit 0
+[ -n "$DEVPATH" ] || exit 0
+
+# Skip built-in ethernet, loopback, bridges, tunnels, and cellular wwan/usb modems
+case "$INTERFACE" in
+	lo|eth0|br-*|tun*|tap*|wwan*|usb*) exit 0 ;;
+esac
+
+# Only process USB-backed network devices
+echo "$DEVPATH" | grep -q "/usb" || exit 0
+
+logger -t "USB-MAP" "Detected USB-to-LAN $INTERFACE at DEVPATH=$DEVPATH"
+
+target=""
+case "$DEVPATH" in
+	*1-1.1*|*1-1/*|*usb1/1-1/*)
+		target="eth1"
+		;;
+	*1-1.2*|*1-2/*|*usb2/2-1/*)
+		target="eth2"
+		;;
+esac
+
+if [ -n "$target" ] && [ "$INTERFACE" != "$target" ]; then
+	if [ -d "/sys/class/net/$target" ]; then
+		logger -t "USB-MAP" "Target $target already exists; skipping rename of $INTERFACE"
+	else
+		logger -t "USB-MAP" "Renaming $INTERFACE -> $target"
+		ip link set dev "$INTERFACE" down 2>/dev/null
+		ip link set dev "$INTERFACE" name "$target" 2>/dev/null
+		ip link set dev "$target" up 2>/dev/null
+		INTERFACE="$target"
+	fi
+fi
+
+# Apply mactodong lock if enabled for this interface
+[ -x /usr/bin/mactodong ] && /usr/bin/mactodong apply "$INTERFACE"

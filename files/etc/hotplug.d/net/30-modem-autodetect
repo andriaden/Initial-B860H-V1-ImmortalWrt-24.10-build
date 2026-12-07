@@ -1,0 +1,24 @@
+#!/bin/sh
+# Auto-detection for Modem Rakitan (RNDIS / NCM / QMI / MBIM)
+
+[ "$ACTION" = "add" ] || exit 0
+[ -n "$INTERFACE" ] || exit 0
+
+case "$INTERFACE" in
+	usb*|wwan*)
+		logger -t "MODEM-AUTO" "Modem interface $INTERFACE detected ($DEVPATH)"
+
+		# Bind detected modem interface to network.wan_modem
+		current_dev="$(uci -q get network.wan_modem.device)"
+		if [ "$current_dev" != "$INTERFACE" ]; then
+			uci set network.wan_modem='interface'
+			uci set network.wan_modem.device="$INTERFACE"
+			uci set network.wan_modem.proto='dhcp'
+			uci set network.wan_modem.metric='20'
+			uci commit network
+		fi
+
+		[ -x /usr/bin/mactodong ] && /usr/bin/mactodong apply "$INTERFACE"
+		ifup wan_modem 2>/dev/null
+		;;
+esac

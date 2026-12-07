@@ -1,0 +1,106 @@
+#!/bin/sh
+# mactodong - MAC Address Locker & Manager for OpenWrt (USB-to-LAN & Modem)
+
+CONFIG="mactodong"
+
+usage() {
+	cat <<EOF
+Usage: mactodong <command> [args]
+
+Commands:
+  show                      Show current interfaces, MACs, and lock status
+  lock <iface> [mac]        Lock <iface> to [mac] (or its current MAC if omitted)
+  unlock <iface>            Disable MAC lock for <iface>
+  apply [iface]             Apply configured MAC locks (all or specific iface)
+EOF
+}
+
+is_valid_mac() {
+	echo "$1" | grep -qiE '^([0-9a-f]{2}:){5}[0-9a-f]{2}$'
+}
+
+get_iface_mac() {
+	local iface="$1"
+	[ -r "/sys/class/net/$iface/address" ] && cat "/sys/class/net/$iface/address"
+}
+
+apply_one() {
+	local iface="$1"
+	local enabled mac current
+
+	enabled="$(uci -q get ${CONFIG}.${iface}.enabled)"
+	mac="$(uci -q get ${CONFIG}.${iface}.mac)"
+
+	[ "$enabled" = "1" ] || return 0
+	[ -n "$mac" ] || return 0
+	[ -d "/sys/class/net/$iface" ] || return 0
+
+	if ! is_valid_mac "$mac"; then
+		logger -t "mactodong" "Invalid MAC '$mac' for $iface"
+		return 1
+	fi
+
+	current="$(get_iface_mac "$iface")"
+	if [ "$(echo "$current" | tr 'A-F' 'a-f')" = "$(echo "$mac" | tr 'A-F' 'a-f')" ]; then
+		return 0
+	fi
+
+	logger -t "mactodong" "Locking $iface MAC $current -> $mac"
+	ip link set dev "$iface" down 2>/dev/null
+	ip link set dev "$iface" address "$mac" 2>/dev/null
+	ip link set dev "$iface" up 2>/dev/null
+}
+
+show_status() {
+	printf "%-12s %-19s %-8s %-19s\n" "INTERFACE" "CURRENT MAC" "LOCKED" "TARGET MAC"
+	for path in /sys/class/net/*; do
+		local iface cur en tgt
+		iface="$(basename "$path")"
+		[ "$iface" = "lo" ] && continue
+		cur="$(get_iface_mac "$iface")"
+		en="$(uci -q get ${CONFIG}.${iface}.enabled)"
+		tgt="$(uci -q get ${CONFIG}.${iface}.mac)"
+		[ "$en" = "1" ] && en="yes" || en="no"
+		printf "%-12s %-19s %-8s %-19s\n" "$iface" "${cur:--}" "$en" "${tgt:--}"
+	done
+}
+
+case "$1" in
+	show|"")
+		show_status
+		;;
+	lock)
+		iface="$2"
+		mac="$3"
+		[ -n "$iface" ] || { usage; exit 1; }
+		[ -n "$mac" ] || mac="$(get_iface_mac "$iface")"
+		is_valid_mac "$mac" || { echo "Error: invalid or missing MAC for $iface"; exit 1; }
+		uci set "${CONFIG}.${iface}=interface"
+		uci set "${CONFIG}.${iface}.enabled=1"
+		uci set "${CONFIG}.${iface}.mac=$mac"
+		uci commit "$CONFIG"
+		apply_one "$iface"
+		echo "Locked $iface -> $mac"
+		;;
+	unlock)
+		iface="$2"
+		[ -n "$iface" ] || { usage; exit 1; }
+		uci set "${CONFIG}.${iface}.enabled=0" 2>/dev/null
+		uci commit "$CONFIG"
+		echo "Unlocked $iface"
+		;;
+	apply)
+		[ "$(uci -q get ${CONFIG}.global.enabled)" = "1" ] || exit 0
+		if [ -n "$2" ]; then
+			apply_one "$2"
+		else
+			for sec in $(uci show "$CONFIG" 2>/dev/null | sed -n 's/^mactodong\.\([^.=]*\)=interface$/\1/p'); do
+				apply_one "$sec"
+			done
+		fi
+		;;
+	*)
+		usage
+		exit 1
+		;;
+esac

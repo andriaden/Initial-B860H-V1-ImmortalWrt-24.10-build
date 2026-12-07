@@ -1,0 +1,17 @@
+config mactodong 'global'
+	option enabled '1'
+
+# Contoh lock MAC untuk USB 1 (Input / WAN) dan USB 2 (Output / LAN)
+# Isi mac dengan alamat MAC yang diinginkan (format XX:XX:XX:XX:XX:XX)
+# atau jalankan: mactodong lock eth1 <MAC>
+config interface 'eth1'
+	option enabled '0'
+	option mac ''
+
+config interface 'eth2'
+	option enabled '0'
+	option mac ''
+
+config interface 'wan_modem'
+	option enabled '0'
+	option mac ''
