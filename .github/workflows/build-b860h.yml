@@ -52,6 +52,9 @@ jobs:
 
           # 1. OpenClash IPK (authenticated via gh CLI to avoid GitHub API 403 rate limit)
           gh release download -R vernesong/OpenClash -p "luci-app-openclash*.ipk" -D imagebuilder/packages/ --clobber
+
+          # 2. AdGuard Home LuCI GUI IPK (modern JS UI for OpenWrt/ImmortalWrt 24.10)
+          gh release download -R MinimaxFlora/luci-app-adguardhome -p "luci-app-adguardhome*.ipk" -D imagebuilder/packages/ --clobber
           ls -lh imagebuilder/packages/
 
           # 2. Mihomo (Clash Meta) linux-arm64 Core
@@ -77,7 +80,7 @@ jobs:
           make image PROFILE="generic" \
             FILES="${{ github.workspace }}/files" \
             PACKAGES="-dnsmasq dnsmasq-full -libustream-mbedtls luci luci-ssl-openssl luci-base luci-compat luci-theme-argon luci-app-argon-config \
-              luci-app-openclash adguardhome \
+              luci-app-openclash adguardhome luci-app-adguardhome luci-app-filemanager \
               bash ruby ruby-yaml kmod-inet-diag kmod-nft-tproxy \
               nano curl wget-ssl ca-bundle ca-certificates unzip htop usbutils ip-full ethtool \
               kmod-tun ipset \

@@ -1,0 +1,11 @@
+{
+	"luci-app-mactodong": {
+		"description": "Grant UCI access for MacTodong LuCI GUI",
+		"read": {
+			"uci": [ "mactodong" ]
+		},
+		"write": {
+			"uci": [ "mactodong" ]
+		}
+	}
+}
