@@ -86,6 +86,7 @@ jobs:
               usb-modeswitch uqmi umbim luci-proto-qmi luci-proto-ncm"
 
       - name: Package Amlogic S905X (B860H V1) image
+        id: package
         uses: ophub/amlogic-s9xxx-openwrt@main
         with:
           openwrt_path: "imagebuilder/bin/targets/armsr/armv8/*-armsr-armv8-generic-rootfs.tar.gz"
@@ -97,9 +98,24 @@ jobs:
           kernel_repo: "ophub/kernel"
           gh_token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Collect packaged firmware files
+        run: |
+          mkdir -p firmware-out
+          find . -maxdepth 4 -type f \( -name "*s905x*.img*" -o -name "*openwrt*.img*" -o -name "*immortalwrt*.img*" \) -not -path "./imagebuilder/*" -exec cp -v {} firmware-out/ \;
+          ls -lh firmware-out/
+
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
           name: ImmortalWrt-24.10-B860H-V1
-          path: openwrt/out/*
+          path: firmware-out/*
           retention-days: 14
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: b860h-v1-build-${{ github.run_number }}
+          name: ImmortalWrt 24.10 B860H V1 (Build #${{ github.run_number }})
+          files: firmware-out/*
+          draft: false
+          prerelease: false
